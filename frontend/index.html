@@ -64,14 +64,19 @@
 
             <div id="loadingState" class="loading-state hidden">
                 <div class="spinner"></div>
-                <p>Procesando imagen con ResNet50...</p>
+                <p>Analizando la imagen…</p>
             </div>
 
             <div id="resultContent" class="result-content hidden" aria-live="polite">
-                <p id="predictionMode"></p>
                 <div class="badge-status" id="badgeStatus">
-                    <span id="cropName">-</span> — <span id="conditionName">-</span>
+                    <i id="resultIcon" class="fa-solid fa-leaf" aria-hidden="true"></i>
+                    <span id="conditionName"></span>
                 </div>
+                <p id="resultHelp" class="result-help hidden"></p>
+                <dl class="analysis-details">
+                    <div><dt>Cultivo seleccionado</dt><dd id="cropName"></dd></div>
+                    <div><dt>Modelo</dt><dd id="modelInfo"></dd></div>
+                </dl>
 
                 <div class="metric-box">
                     <span class="metric-label">Puntuación del modelo</span>
@@ -85,10 +90,33 @@
                     <h3>Condiciones con mayor puntuación</h3>
                     <ul id="topPredictionsList"></ul>
                 </div>
+
+                <details id="modelEvaluation" class="evaluation-details hidden">
+                    <summary>Cómo se evaluó el modelo</summary>
+                    <p id="evaluationSource"></p>
+                    <div class="coverage-chart">
+                        <div id="evaluationRing" class="coverage-ring">
+                            <strong id="evaluationPercent"></strong>
+                        </div>
+                        <div>
+                            <h3 id="evaluationHeadline"></h3>
+                            <p id="evaluationCount"></p>
+                            <p id="evaluationRemainder" class="coverage-remainder"></p>
+                        </div>
+                    </div>
+                    <h3 id="evaluationBarsTitle" class="alerts-title"></h3>
+                    <dl id="evaluationBars" class="evaluation-stats"></dl>
+                    <details id="evaluationMore" class="evaluation-more">
+                        <summary id="evaluationMoreTitle"></summary>
+                        <p id="evaluationMoreNote"></p>
+                        <dl id="evaluationMoreBars" class="evaluation-stats"></dl>
+                    </details>
+                </details>
             </div>
         </section>
     </main>
 </div>
+<script src="evaluation-data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

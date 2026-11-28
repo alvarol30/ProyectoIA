@@ -7,7 +7,17 @@ const imagePreview = document.getElementById('imagePreview');
 const removeImgBtn = document.getElementById('removeImgBtn');
 const analyzeBtn = document.getElementById('analyzeBtn');
 const cropSelect = document.getElementById('cropSelect');
-const predictionMode = document.getElementById('predictionMode');
+const badgeStatus = document.getElementById('badgeStatus');
+const resultIcon = document.getElementById('resultIcon');
+const resultHelp = document.getElementById('resultHelp');
+const modelInfo = document.getElementById('modelInfo');
+const evaluationPanel = document.getElementById('modelEvaluation');
+
+const potatoStates = {
+    sin_signos_claros: { tone: 'clear', icon: 'fa-circle-check', help: 'El modelo no encontró signos claros de tizón en esta foto.' },
+    signos_compatibles: { tone: 'warning', icon: 'fa-triangle-exclamation', help: 'La hoja presenta rasgos visuales compatibles con tizón.' },
+    no_concluyente: { tone: 'uncertain', icon: 'fa-circle-question', help: 'Sube otra foto de una sola hoja de papa, bien iluminada y enfocada.' },
+};
 
 const initialState = document.getElementById('initialState');
 const loadingState = document.getElementById('loadingState');
@@ -155,27 +165,105 @@ analyzeBtn.addEventListener('click', async () => {
     }
 });
 
-// Función para renderizar los resultados traducidos en español sin duplicación
+const percentFormat = new Intl.NumberFormat('es', { maximumFractionDigits: 1 });
+
+function evaluationPercent(count, total) {
+    return percentFormat.format((count / total) * 100) + ' %';
+}
+
+function chartTrack(fraction, tag = 'div') {
+    const track = document.createElement(tag);
+    track.className = 'chart-track';
+    track.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.style.setProperty('--share', (fraction * 100) + '%');
+    track.append(fill);
+    return track;
+}
+
+function renderEvaluationBars(id, rows, current) {
+    const list = document.getElementById(id);
+    list.replaceChildren(...rows.map(({ label, count, total, id: condition, tone }) => {
+        const row = document.createElement('div');
+        row.className = 'evaluation-stat';
+        if (tone) row.dataset.tone = tone;
+        if (condition === current && current) row.classList.add('evaluation-current');
+        const title = document.createElement('dt');
+        title.textContent = label;
+        const numbers = document.createElement('dd');
+        const percent = document.createElement('strong');
+        percent.textContent = evaluationPercent(count, total);
+        const fraction = document.createElement('span');
+        fraction.textContent = count + ' de ' + total;
+        numbers.append(percent, fraction);
+        row.append(title, numbers, chartTrack(count / total, 'dd'));
+        return row;
+    }));
+}
+
+function renderEvaluation(data, isPotatoModel) {
+    const stats = modelEvaluation[data.crop];
+    const supported = stats && (isPotatoModel || (data.crop !== 'Potato' && data.model === 'ResNet50'));
+    evaluationPanel.classList.toggle('hidden', !supported);
+    if (!supported) return;
+    evaluationPanel.open = true;
+
+    const total = stats.total;
+    const count = isPotatoModel ? stats.conclusive : stats.correct;
+    const set = (id, value) => { document.getElementById(id).textContent = value; };
+    document.getElementById('evaluationRing').style.setProperty('--share', (count / total * 100) + '%');
+    set('evaluationPercent', evaluationPercent(count, total));
+    set('evaluationCount', count + ' de ' + total + ' fotos');
+    set('evaluationHeadline', isPotatoModel ? 'Respuestas concluyentes' : 'Aciertos en PlantVillage');
+    set('evaluationRemainder', (total - count) + (isPotatoModel ? ' imágenes no concluyentes' : ' fotos clasificadas incorrectamente'));
+    set('evaluationSource', isPotatoModel
+        ? 'Prueba de MobileNetV2 con fotos de papa de Bengala, etiquetadas visualmente en una localidad.'
+        : 'Resultados de PlantVillage para el cultivo seleccionado. En esta prueba, ResNet50 eligió entre las 23 clases.');
+
+    const more = document.getElementById('evaluationMore');
+    more.open = false;
+    if (isPotatoModel) {
+        const alerts = stats.alertsOnSymptoms + stats.alertsOnHealthy;
+        set('evaluationBarsTitle', 'Alertas por tipo de hoja');
+        renderEvaluationBars('evaluationBars', [
+            {label:'Hojas con síntomas',count:stats.alertsOnSymptoms,total:stats.symptomatic},
+            {label:'Hojas sanas',count:stats.alertsOnHealthy,total:stats.healthy,tone:'warning'},
+        ]);
+        set('evaluationMoreTitle', 'Distribución de las tres respuestas');
+        set('evaluationMoreNote', 'Frecuencia de cada respuesta en las 240 fotos de Bengala.');
+        renderEvaluationBars('evaluationMoreBars', [
+            {id:'sin_signos_claros',label:'Sin signos claros',count:count - alerts,total},
+            {id:'signos_compatibles',label:'Signos compatibles',count:alerts,total,tone:'warning'},
+            {id:'no_concluyente',label:'Imagen no concluyente',count:total - count,total,tone:'neutral'},
+        ], data.condition);
+    } else {
+        set('evaluationBarsTitle', 'Aciertos por condición en PlantVillage');
+        const current = stats.conditions.find(row => row.id === data.condition);
+        const other = stats.conditions.filter(row => row !== current);
+        renderEvaluationBars('evaluationBars', current ? [current, ...other] : other, data.condition);
+        set('evaluationMoreTitle', 'Prueba externa en PlantDoc');
+        set('evaluationMoreNote', 'Muestra externa más pequeña. En esta evaluación, ResNet50 eligió entre las 23 clases sin recibir el cultivo.');
+        renderEvaluationBars('evaluationMoreBars', [
+            {label:'Aciertos en la primera predicción', ...stats.field},
+        ]);
+    }
+}
+
 function renderResults(data) {
-    predictionMode.textContent = 'Cultivo indicado por el usuario';
+    const isPotatoModel = data.crop === 'Potato' && data.model === 'MobileNetV2';
+    const state = isPotatoModel ? potatoStates[data.condition] : undefined;
+    badgeStatus.dataset.tone = state?.tone ?? '';
+    resultIcon.className = 'fa-solid ' + (state?.icon ?? 'fa-leaf');
+    conditionName.textContent = data.condition_name || translateText(data.condition || data.class_name);
+    cropName.textContent = data.crop_name || translateText(data.crop);
+    modelInfo.textContent = data.model;
+
+    resultHelp.textContent = state?.help ?? '';
+    resultHelp.classList.toggle('hidden', !state);
+    renderEvaluation(data, isPotatoModel);
+
     loadingState.classList.add('hidden');
     resultContent.classList.remove('hidden');
-
-    // Traducir cultivo y condición al español usando el diccionario
-    const cultivoEspanol = data.crop_name || translateText(data.crop);
-    const condicionEspanol = data.condition_name || translateText(data.condition || data.class_name);
-
-    // Separar correctamente el cultivo y la condición para evitar duplicados
-    if (cropName) {
-        cropName.textContent = cultivoEspanol;
-    }
-
-    if (conditionName) {
-        conditionName.textContent = condicionEspanol;
-        if (data.condition === 'no_concluyente') {
-            predictionMode.textContent = 'Sube otra foto de una sola hoja de papa, bien iluminada y enfocada.';
-        }
-    }
 
     const hasConfidence = typeof data.confidence === 'number';
     confidenceBar.closest('.metric-box').classList.toggle('hidden', !hasConfidence);
@@ -183,12 +271,6 @@ function renderResults(data) {
     const percentage = hasConfidence ? Math.round(data.confidence * 100) : 0;
     confidenceBar.style.width = `${percentage}%`;
     confidenceText.textContent = `${percentage}%`;
-
-    // Información del modelo de IA
-    const modelInfo = document.getElementById('modelInfo');
-    if (modelInfo) {
-        modelInfo.textContent = `Modelo: ${data.model}`;
-    }
 
     // Renderizar Top 3 con nombres traducidos al español y cálculo corregido
     topPredictionsList.innerHTML = '';
@@ -202,7 +284,11 @@ function renderResults(data) {
             label.textContent = nombreCultivoTop + ' — ' + nombreClaseTop;
             const score = document.createElement('strong');
             score.textContent = perc + '%';
-            li.append(label, score);
+            const heading = document.createElement('div');
+            heading.className = 'score-heading';
+            heading.append(label, score);
+
+            li.append(heading, chartTrack(item.confidence ?? 0));
             topPredictionsList.appendChild(li);
         });
     }
