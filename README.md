@@ -1,8 +1,8 @@
 # ProyectoIA
 
-Demostración local para clasificar hojas de manzano, maíz, pimiento, papa y tomate en 23 clases de PlantVillage. ResNet50 devuelve una posible condición y las tres clases con mayor puntuación. La [evaluación](docs/evaluacion.md) muestra resultados dentro del dataset y con fotos externas.
+Aplicación web para el análisis foliar de manzano, maíz, pimiento morrón, papa y tomate. Selecciona el cultivo y sube una foto para consultar las posibles condiciones de la hoja.
 
-## Ejecutar la demo en Windows
+## Ejecutar ProyectoIA en Windows
 
 Desde la raíz del repositorio, abre PowerShell con Python 3.11:
 
@@ -11,7 +11,7 @@ py -3.11 -m venv backend\.venv
 .\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
-Consigue del equipo el modelo exportado y el `class_names.json` de la misma ejecución. Colócalos en `backend/artifacts/` como `resnet50.keras` y `class_names.json`. Los pesos se distribuyen por separado. Si no los tienes, usa los pasos de entrenamiento de abajo. Para cargar artefactos desde una ruta independiente, define `ARTIFACTS_DIR` en PowerShell antes de iniciar la API.
+Los modelos y sus archivos de configuración se incluyen en el repositorio. Instala [Git LFS](https://git-lfs.com/) y ejecuta `git lfs pull` desde la raíz para descargar los archivos de los modelos. Para usar otra ubicación, define `ARTIFACTS_DIR` antes de iniciar la API.
 
 En una terminal, desde la raíz:
 
@@ -26,26 +26,38 @@ En una segunda terminal, desde la raíz:
 .\backend\.venv\Scripts\python.exe -m http.server 5500 --bind 127.0.0.1 --directory frontend
 ```
 
-Abre [la demo](http://127.0.0.1:5500/) para subir una imagen o [Swagger](http://127.0.0.1:8000/docs) para probar todos los endpoints, incluida la carga múltiple. [El endpoint de salud](http://127.0.0.1:8000/health) debe mostrar `model_loaded: true`. Si muestra `false`, revisa la ruta de los artefactos y el registro de arranque.
+Abre [la aplicación](http://127.0.0.1:5500/) para subir una imagen o [Swagger](http://127.0.0.1:8000/docs) para probar todos los endpoints. [El endpoint de salud](http://127.0.0.1:8000/health) debe mostrar `model_loaded: true`. Si muestra `false`, revisa la ruta de los artefactos y el registro de arranque.
+
+## Cómo funciona
+
+El usuario selecciona el cultivo y sube una foto de hoja por análisis.
+Los cultivos admitidos son manzano, maíz, pimiento morrón, papa y tomate.
+
+Para papa, MobileNetV2 devuelve «Signos compatibles con tizón», «Sin signos
+claros de tizón en la foto» o «Imagen no concluyente». La última respuesta
+pide otra foto. En la evaluación de Bengala, 191 de 240 imágenes recibieron
+una respuesta concluyente. De las 160 fotos etiquetadas con síntomas,
+143 recibieron una alerta y 17 quedaron sin conclusión. Ocho de las
+80 fotos sanas recibieron una alerta. Se usaron etiquetas visuales de
+una sola localidad. Los demás cultivos usan ResNet50 para estimar posibles
+condiciones del cultivo indicado. Las cifras de papa corresponden solo
+al modelo y la colección evaluados.
 
 ## Contrato de la API
 
 | Endpoint | Entrada y respuesta |
 | --- | --- |
-| `GET /health` | Estado de carga del modelo. |
-| `GET /model` | Nombre del modelo, clases, formatos y límites. |
-| `POST /predict` | Una imagen en el campo multipart `file`. |
-| `POST /predict/batch` | De 1 a 10 imágenes mediante campos multipart repetidos `files`. |
+| `GET /health` | Estado del modelo general. |
+| `GET /model` | Clases, formatos y límites. |
+| `POST /predict` | Una imagen en `file` y el cultivo obligatorio en `crop`, mediante multipart. |
 
-La API acepta JPEG, PNG y WebP, hasta 10 MB por archivo de forma predeterminada y 25 megapíxeles. Cada predicción contiene `model`, `class_name`, `crop_name`, `condition_name`, `confidence` (de 0 a 1) y `top_3`. También expone `crop` y `condition` con los identificadores originales.
+Usa un identificador de cultivo de `GET /model`, como `Potato`. Si falta
+el cultivo o el identificador es desconocido, la API devuelve HTTP 422.
+Si falta el modelo correspondiente, devuelve HTTP 503.
 
-La respuesta por lote devuelve `results` en orden. Cada resultado identifica el archivo por `index` (desde cero) y `filename`. Los elementos de estado `ok` incluyen `prediction`. Los de estado `error` incluyen `status_code` y `detail`, y el lote sigue procesando los otros archivos. Si se necesita un modelo y no está disponible, la API devuelve HTTP 503.
-
-```powershell
-curl.exe -F "files=@hoja1.jpg" -F "files=@hoja2.png" http://127.0.0.1:8000/predict/batch
-```
-
-La interfaz incluida en `frontend/` usa la predicción individual. La carga múltiple se puede probar en Swagger o integrar con el mismo contrato. La API permite los orígenes locales de los puertos 3000 y 5500. Usa `backend/.env.example` como referencia para configurar otros orígenes.
+La API acepta JPEG, PNG y WebP, hasta 10 MB por imagen de forma
+predeterminada y 25 megapíxeles. Admite los orígenes locales de los
+puertos 3000 y 5500. Consulta `backend/.env.example` para configurarlos.
 
 ## Entrenamiento y evaluación
 
@@ -63,8 +75,24 @@ Para evaluar fotos externas, ponlas en subcarpetas con las clases de `GET /model
 .\.venv\Scripts\python.exe scripts\evaluate.py --images-dir "D:\fotos" --output-dir "D:\resultados"
 ```
 
-El CSV incluye la clase esperada (si existe), la predicción y las tres primeras clases. Los [experimentos, resultados y pasos de Colab](docs/evaluacion.md) explican qué se probó y por qué se conservó el modelo de la demo.
+El CSV incluye la clase esperada (si existe), la predicción y las tres primeras clases. Los [experimentos, resultados y pasos de Colab](docs/evaluacion.md) explican qué se probó y por qué se conservó el ResNet50.
 
-## Alcance de la demo
+## Interpretación del resultado
 
-Usa una foto de una hoja de uno de los cinco cultivos. La puntuación expresa la salida del clasificador entre sus 23 clases. Fotos de otros cultivos u objetos también pueden recibir una clase con puntuación alta. Los resultados de fotos de campo sirven para evaluar el prototipo y no constituyen un diagnóstico agronómico.
+Usa una foto de una hoja de uno de los cinco cultivos. La puntuación expresa la salida del clasificador entre sus 23 clases. Fotos de otros cultivos u objetos también pueden recibir una clase con puntuación alta. Los resultados de fotos de campo sirven para evaluar la aplicación y no constituyen un diagnóstico agronómico.
+
+### Detección orientativa de tizón en papa
+
+Al seleccionar **Papa**, la API usa MobileNetV2 y devuelve «Sin signos claros de
+tizón en la foto», «Signos compatibles con tizón» o «Imagen no concluyente».
+La API devuelve `confidence: null` y una lista `top_3` vacía en este modo.
+
+Coloca `papa_ajuste_visual.keras` y `papa_umbrales.json` en el directorio de
+artefactos del backend. El archivo de umbrales incluye la huella del modelo
+evaluado. Reinicia el backend tras colocar ambos archivos.
+
+La evaluación de Bengala usa 240 fotos externas y trata las categorías de
+mancha foliar de los autores como referencia operativa de síntomas. Es una
+muestra de una localidad con etiquetas publicadas sin confirmación de
+laboratorio. Consulta las [métricas](docs/resultados/papa-bengala.json) y
+el [dataset de Bengala](https://data.mendeley.com/datasets/mwbwbdzz7z/1).

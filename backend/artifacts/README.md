@@ -1,9 +1,7 @@
-# Artefactos del modelo
+# Modelos de ProyectoIA
 
-Esta carpeta recibirá los archivos generados por `scripts/train_resnet.py`:
+- ResNet50 usa `resnet50.keras` y `class_names.json`.
+- MobileNetV2 para papa usa `papa_ajuste_visual.keras` y `papa_umbrales.json`.
 
-- `resnet50.keras`
-- `class_names.json`
-- `metrics.json`
-
-Los pesos `.keras` están excluidos de Git mediante `.gitignore`; acuerden un almacenamiento adecuado antes de compartir o desplegar el modelo.
+Los archivos `.keras` se distribuyen mediante Git LFS. Ejecuta `git lfs pull`
+desde la raíz del repositorio para descargarlos.

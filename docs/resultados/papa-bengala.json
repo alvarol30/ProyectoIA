@@ -1,0 +1,28 @@
+{
+  "totales": {
+    "n": 240,
+    "tizon_omitido": 0,
+    "total_tizon": 160,
+    "sana_alertada": 8,
+    "total_sanas": 80,
+    "concluyentes": 191
+  },
+  "fracciones": [
+    0.0,
+    0.1,
+    0.7958333333333333
+  ],
+  "criterios": {
+    "tizon_omitido": true,
+    "sana_alertada": true,
+    "cobertura": true
+  },
+  "apto_para_integrar": true,
+  "umbrales": [
+    0.115,
+    0.765
+  ],
+  "excluidas": [],
+  "sha256_modelo": "3e47ad184ba29feffdd8ee537a1316e69b2e98cac4a8671670d2dc3cf0d099a7",
+  "sha256_calibracion": "1395a4b2a8dbaf2a8be919f9fc782e4f98f3d79384b7d9100589a0e344b20466"
+}

@@ -6,9 +6,9 @@ from __future__ import annotations
 import io
 import logging
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Annotated
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
@@ -16,13 +16,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import (
     ALLOWED_ORIGINS,
-    MAX_BATCH_FILES,
     MAX_IMAGE_PIXELS,
     MAX_IMAGE_SIZE_BYTES,
     MAX_IMAGE_SIZE_MB,
     MODEL_NAME,
 )
 from app.labels import describe_class
+from app.potato import potato_predictor
 from app.predictor import ModelNotReadyError, predictor
 
 logging.basicConfig(level=logging.INFO)
@@ -43,7 +43,8 @@ class TopPrediction(ClassLabel):
     confidence: float = Field(ge=0.0, le=1.0)
 
 
-class PredictionResponse(TopPrediction):
+class PredictionResponse(ClassLabel):
+    confidence: float | None = Field(ge=0.0, le=1.0)
     model: str
     top_3: list[TopPrediction]
 
@@ -56,26 +57,6 @@ class ModelResponse(BaseModel):
     max_image_pixels: int
     image_formats: list[str]
     classes: list[ClassLabel]
-
-
-class BatchPrediction(BaseModel):
-    index: int
-    filename: str | None
-    status: Literal["ok"] = "ok"
-    prediction: PredictionResponse
-
-
-class BatchError(BaseModel):
-    index: int
-    filename: str | None
-    status: Literal["error"] = "error"
-    status_code: int
-    detail: str
-
-
-class BatchResponse(BaseModel):
-    model: str
-    results: list[Annotated[BatchPrediction | BatchError, Field(discriminator="status")]]
 
 
 @asynccontextmanager
@@ -136,7 +117,7 @@ def model_info() -> ModelResponse:
     return ModelResponse(
         model=MODEL_NAME,
         input_size=predictor.status()["input_size"],
-        max_files=MAX_BATCH_FILES,
+        max_files=1,
         max_image_size_mb=MAX_IMAGE_SIZE_MB,
         max_image_pixels=MAX_IMAGE_PIXELS,
         image_formats=sorted(ALLOWED_IMAGE_FORMATS),
@@ -144,7 +125,24 @@ def model_info() -> ModelResponse:
     )
 
 
-async def classify_upload(file: UploadFile) -> PredictionResponse:
+def crop_filter(
+    crop: Annotated[str, Form(description="Cultivo de la hoja según GET /model")],
+) -> str:
+    if crop == "Potato":
+        return crop
+    try:
+        classes = predictor.class_names()
+    except ModelNotReadyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not any(name.partition("___")[0] == crop for name in classes):
+        raise HTTPException(status_code=422, detail="El cultivo indicado no está disponible.")
+    return crop
+
+
+CropFilter = Annotated[str, Depends(crop_filter)]
+
+
+async def classify_upload(file: UploadFile, crop: str) -> PredictionResponse:
     try:
         content = await file.read(MAX_IMAGE_SIZE_BYTES + 1)
     finally:
@@ -180,12 +178,15 @@ async def classify_upload(file: UploadFile) -> PredictionResponse:
         )
 
     try:
-        result = await run_in_threadpool(predictor.predict, content, image_format)
+        if crop == "Potato":
+            result = await run_in_threadpool(potato_predictor.predict, content)
+        else:
+            result = await run_in_threadpool(predictor.predict, content, image_format, crop)
 
     except ModelNotReadyError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     except Exception as exc:
@@ -201,27 +202,6 @@ async def classify_upload(file: UploadFile) -> PredictionResponse:
 @app.post("/predict", response_model=PredictionResponse, tags=["Predicción"])
 async def predict_image(
     file: Annotated[UploadFile, File(description="Imagen de una hoja: JPEG, PNG o WEBP")],
+    crop: CropFilter,
 ) -> PredictionResponse:
-    return await classify_upload(file)
-
-
-@app.post("/predict/batch", response_model=BatchResponse, tags=["Predicción"])
-async def predict_batch(
-    files: Annotated[list[UploadFile], File(description="Repite el campo files por imagen")],
-) -> BatchResponse:
-    if not 1 <= len(files) <= MAX_BATCH_FILES:
-        raise HTTPException(status_code=422, detail=f"Envía entre 1 y {MAX_BATCH_FILES} imágenes.")
-
-    results: list[BatchPrediction | BatchError] = []
-    for index, file in enumerate(files):
-        try:
-            prediction = await classify_upload(file)
-        except HTTPException as exc:
-            if exc.status_code == 503:
-                raise
-            results.append(BatchError(
-                index=index, filename=file.filename, status_code=exc.status_code, detail=exc.detail
-            ))
-        else:
-            results.append(BatchPrediction(index=index, filename=file.filename, prediction=prediction))
-    return BatchResponse(model=MODEL_NAME, results=results)
+    return await classify_upload(file, crop)

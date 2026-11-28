@@ -98,8 +98,10 @@ class PlantDiseasePredictor:
         self.load()
         return tuple(self._class_names)
 
-    def predict(self, image_bytes: bytes, image_format: str = "") -> dict[str, Any]:
-        """Procesa bytes de imagen y devuelve las tres predicciones principales."""
+    def predict(
+        self, image_bytes: bytes, image_format: str = "", crop: str | None = None
+    ) -> dict[str, Any]:
+        """Devuelve hasta tres clases, limitadas al cultivo si se indica."""
         if not self.is_loaded:
             self.load()
 
@@ -131,7 +133,12 @@ class PlantDiseasePredictor:
         if not np.all(np.isfinite(scores)):
             raise ValueError("El modelo devolvió puntuaciones no válidas.")
 
-        top_indices = np.argsort(scores)[::-1][: min(3, len(self._class_names))]
+        ranked = np.argsort(scores)[::-1]
+        if crop is not None:
+            ranked = [i for i in ranked if self._class_names[i].partition("___")[0] == crop]
+            if not ranked:
+                raise ValueError("El cultivo indicado no está disponible.")
+        top_indices = ranked[:3]
         top_predictions = []
         for index in top_indices:
             class_name = self._class_names[int(index)]

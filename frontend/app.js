@@ -6,6 +6,8 @@ const previewContainer = document.getElementById('previewContainer');
 const imagePreview = document.getElementById('imagePreview');
 const removeImgBtn = document.getElementById('removeImgBtn');
 const analyzeBtn = document.getElementById('analyzeBtn');
+const cropSelect = document.getElementById('cropSelect');
+const predictionMode = document.getElementById('predictionMode');
 
 const initialState = document.getElementById('initialState');
 const loadingState = document.getElementById('loadingState');
@@ -18,6 +20,8 @@ const confidenceText = document.getElementById('confidenceText');
 const topPredictionsList = document.getElementById('topPredictionsList');
 
 let selectedFile = null;
+
+cropSelect.addEventListener('change', resetResults);
 
 // Manejo de eventos de selección de archivo
 imageInput.addEventListener('change', (e) => {
@@ -47,6 +51,7 @@ function handleFileSelect(file) {
         return;
     }
     selectedFile = file;
+    resetResults();
     const reader = new FileReader();
     reader.onload = (e) => {
         imagePreview.src = e.target.result;
@@ -111,7 +116,13 @@ function resetResults() {
 
 // Envío a la API FastAPI
 analyzeBtn.addEventListener('click', async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || analyzeBtn.disabled) return;
+
+    if (!cropSelect.reportValidity()) return;
+    const crop = cropSelect.value;
+    analyzeBtn.disabled = true;
+    cropSelect.disabled = true;
+    removeImgBtn.disabled = true;
 
     initialState.classList.add('hidden');
     loadingState.classList.remove('hidden');
@@ -119,6 +130,7 @@ analyzeBtn.addEventListener('click', async () => {
 
     const formData = new FormData();
     formData.append('file', selectedFile);
+    formData.append('crop', crop);
 
     try {
         const response = await fetch(API_URL, {
@@ -126,24 +138,32 @@ analyzeBtn.addEventListener('click', async () => {
             body: formData
         });
 
-        if (!response.ok) throw new Error('Error en el servidor backend');
-
         const data = await response.json();
+        if (!response.ok) {
+            alert(typeof data.detail === 'string' ? data.detail : 'No se pudo analizar la imagen.');
+            resetResults();
+            return;
+        }
         renderResults(data);
     } catch (error) {
         alert('No se pudo conectar con el servidor de IA (http://127.0.0.1:8000). Asegúrate de que el backend esté corriendo.');
         resetResults();
+    } finally {
+        analyzeBtn.disabled = !selectedFile;
+        cropSelect.disabled = false;
+        removeImgBtn.disabled = false;
     }
 });
 
 // Función para renderizar los resultados traducidos en español sin duplicación
 function renderResults(data) {
+    predictionMode.textContent = 'Cultivo indicado por el usuario';
     loadingState.classList.add('hidden');
     resultContent.classList.remove('hidden');
 
     // Traducir cultivo y condición al español usando el diccionario
-    const cultivoEspanol = translateText(data.crop);
-    const condicionEspanol = translateText(data.condition || data.class_name);
+    const cultivoEspanol = data.crop_name || translateText(data.crop);
+    const condicionEspanol = data.condition_name || translateText(data.condition || data.class_name);
 
     // Separar correctamente el cultivo y la condición para evitar duplicados
     if (cropName) {
@@ -152,16 +172,22 @@ function renderResults(data) {
 
     if (conditionName) {
         conditionName.textContent = condicionEspanol;
+        if (data.condition === 'no_concluyente') {
+            predictionMode.textContent = 'Sube otra foto de una sola hoja de papa, bien iluminada y enfocada.';
+        }
     }
 
-    const percentage = Math.round((data.confidence || 0) * 100);
+    const hasConfidence = typeof data.confidence === 'number';
+    confidenceBar.closest('.metric-box').classList.toggle('hidden', !hasConfidence);
+    topPredictionsList.closest('.top-predictions').classList.toggle('hidden', !data.top_3?.length);
+    const percentage = hasConfidence ? Math.round(data.confidence * 100) : 0;
     confidenceBar.style.width = `${percentage}%`;
     confidenceText.textContent = `${percentage}%`;
 
     // Información del modelo de IA
     const modelInfo = document.getElementById('modelInfo');
     if (modelInfo) {
-        modelInfo.textContent = `Modelo: ${data.model} (23 clases)`;
+        modelInfo.textContent = `Modelo: ${data.model}`;
     }
 
     // Renderizar Top 3 con nombres traducidos al español y cálculo corregido
@@ -170,9 +196,13 @@ function renderResults(data) {
         data.top_3.forEach((item) => {
             const li = document.createElement('li');
             const perc = Math.round((item.confidence || 0) * 100);
-            const nombreCultivoTop = translateText(item.crop);
-            const nombreClaseTop = translateText(item.condition || item.class_name);
-            li.innerHTML = `<span>${nombreCultivoTop} — ${nombreClaseTop}</span><strong>${perc}%</strong>`;
+            const nombreCultivoTop = item.crop_name || translateText(item.crop);
+            const nombreClaseTop = item.condition_name || translateText(item.condition || item.class_name);
+            const label = document.createElement('span');
+            label.textContent = nombreCultivoTop + ' — ' + nombreClaseTop;
+            const score = document.createElement('strong');
+            score.textContent = perc + '%';
+            li.append(label, score);
             topPredictionsList.appendChild(li);
         });
     }

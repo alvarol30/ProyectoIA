@@ -120,6 +120,31 @@ body {
     margin-bottom: 1rem;
 }
 
+.crop-control {
+    display: grid;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+}
+
+.crop-control label {
+    font-weight: 600;
+}
+
+.crop-control select {
+    width: 100%;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid #9ca9a0;
+    border-radius: 0.5rem;
+    color: inherit;
+    background: #fff;
+    font: inherit;
+}
+
+.crop-control select:focus-visible {
+    outline: 2px solid #277b34;
+    outline-offset: 2px;
+}
+
 .btn {
     padding: 0.6rem 1.2rem;
     border-radius: 6px;
