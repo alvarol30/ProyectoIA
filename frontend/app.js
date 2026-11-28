@@ -1,4 +1,6 @@
-const API_URL = 'http://127.0.0.1:8000/predict';
+const separateLocalFrontend = ['127.0.0.1', 'localhost'].includes(window.location.hostname)
+    && ['5500', '3000'].includes(window.location.port);
+const API_URL = separateLocalFrontend ? 'http://127.0.0.1:8000/predict' : '/api/predict';
 
 const dropZone = document.getElementById('dropZone');
 const imageInput = document.getElementById('imageInput');
@@ -156,7 +158,7 @@ analyzeBtn.addEventListener('click', async () => {
         }
         renderResults(data);
     } catch (error) {
-        alert('No se pudo conectar con el servidor de IA (http://127.0.0.1:8000). Asegúrate de que el backend esté corriendo.');
+        alert('No se pudo conectar con el servidor de análisis. Inténtalo de nuevo.');
         resetResults();
     } finally {
         analyzeBtn.disabled = !selectedFile;

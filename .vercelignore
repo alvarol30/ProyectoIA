@@ -1,0 +1,5 @@
+docs/
+backend/scripts/
+backend/artifacts/evaluation/
+__pycache__/
+*.pyc

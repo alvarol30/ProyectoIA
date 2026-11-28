@@ -96,3 +96,20 @@ mancha foliar de los autores como referencia operativa de síntomas. Es una
 muestra de una localidad con etiquetas publicadas sin confirmación de
 laboratorio. Consulta las [métricas](docs/resultados/papa-bengala.json) y
 el [dataset de Bengala](https://data.mendeley.com/datasets/mwbwbdzz7z/1).
+
+## Despliegue automático en Vercel
+
+Importa este repositorio desde Vercel con el preset **FastAPI** y la raíz
+del repositorio como directorio del proyecto. Configura `master` como rama
+de producción. En **Settings → Git**, habilita **Git LFS** para que Vercel
+descargue los dos archivos `.keras`, y vuelve a desplegar tras activarlo.
+
+La interfaz llama a `/api/predict` en el mismo dominio. La configuración
+de este despliegue admite fotos de hasta 4 MB. La ejecución local con
+frontend y API en puertos separados conserva sus límites. Si la función supera
+el límite estándar de tamaño, habilita **Large Functions** con Fluid Compute
+y vuelve a desplegar. Comprueba el dominio de producción analizando una foto
+de papa y una de otro cultivo.
+
+Referencia: [FastAPI en Vercel](https://vercel.com/docs/frameworks/backend/fastapi)
+y [Git LFS en Vercel](https://vercel.com/docs/project-configuration/git-settings#git-large-file-storage-lfs).
